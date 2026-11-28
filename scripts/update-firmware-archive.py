@@ -20,11 +20,11 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 README_PATH = ROOT / "README.md"
 MANIFEST_PATH = ROOT / "firmware-archive.json"
-REFERENCE_PATTERN = re.compile(r"^\[(?P<id>[qz]\d+)\]:\s+(?P<url>\S+)$", re.MULTILINE)
+REFERENCE_PATTERN = re.compile(r"^\[(?P<id>[qzr]\d+)\]:\s+(?P<url>\S+)$", re.MULTILINE)
 GITHUB_HOST = "github.com"
 API_ROOT = "https://api.github.com"
-EXPECTED_STATIC_REFERENCES = {"z00", "z01"}
-EXPECTED_MANAGED_COUNTS = {"qmk": 15, "zmk": 30}
+EXPECTED_STATIC_REFERENCES = {"z00", "z01", "r00"}
+EXPECTED_MANAGED_COUNTS = {"qmk": 24, "zmk": 33}
 RELEASES_PER_PAGE = 30
 MAX_RELEASE_PAGES = 3
 
@@ -84,7 +84,7 @@ def load_manifest() -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     if not isinstance(managed, dict) or set(managed) != set(SOURCES):
         raise ArchiveError("manifest managed sources must be exactly qmk and zmk")
     if not isinstance(static, dict) or set(static) != EXPECTED_STATIC_REFERENCES:
-        raise ArchiveError("manifest static references must be exactly z00 and z01")
+        raise ArchiveError("manifest static references must be exactly z00, z01 and r00")
 
     all_ids: set[str] = set()
     for source, spec in SOURCES.items():
