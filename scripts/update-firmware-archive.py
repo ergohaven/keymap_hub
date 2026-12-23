@@ -10,7 +10,7 @@ import re
 import sys
 import tempfile
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -25,6 +25,8 @@ GITHUB_HOST = "github.com"
 API_ROOT = "https://api.github.com"
 EXPECTED_STATIC_REFERENCES = {"z00", "z01", "r00"}
 EXPECTED_MANAGED_COUNTS = {"qmk": 24, "zmk": 33}
+MACROPAD_V2_REF = "q11"
+MACROPAD_V2_TAG = re.compile(r"\d+\.\d+(?:\.\d+)?")
 RELEASES_PER_PAGE = 30
 MAX_RELEASE_PAGES = 3
 
@@ -163,9 +165,14 @@ def validate_readme(
                 raise ArchiveError(f"invalid release URL for {reference}")
             tag = parts[4]
             expected_asset = spec.asset_name(tag, key)
-            if version_tuple(source, tag) is None or not parse_download_url(source, tag, expected_asset, value):
+            independent = source == "qmk" and reference == MACROPAD_V2_REF
+            valid_tag = MACROPAD_V2_TAG.fullmatch(tag) if independent else version_tuple(source, tag)
+            if valid_tag is None or not parse_download_url(source, tag, expected_asset, value):
                 raise ArchiveError(f"invalid managed URL for {reference}")
-            tags.add(tag)
+            if independent:
+                current_tags[reference] = tag
+            else:
+                tags.add(tag)
         if len(tags) != 1:
             raise ArchiveError(f"{source} references must use one release cohort")
         current_tags[source] = tags.pop()
@@ -268,6 +275,39 @@ def select_complete_release(
     raise ArchiveError(f"no complete stable {source} release contains all managed assets")
 
 
+def select_macropad_v2(
+    current_tag: str, key: str, releases: list[dict[str, Any]],
+) -> tuple[str, str] | None:
+    # QMK restarted its version numbering. Compare release dates for q11 only.
+    candidates: list[tuple[datetime, str, str]] = []
+    for release in releases:
+        tag = release.get("tag_name")
+        published = release.get("published_at")
+        if (
+            release.get("draft") is not False
+            or release.get("prerelease") is not False
+            or not isinstance(tag, str)
+            or not MACROPAD_V2_TAG.fullmatch(tag)
+            or not isinstance(published, str)
+        ):
+            continue
+        try:
+            timestamp = datetime.fromisoformat(published)
+        except ValueError:
+            continue
+        if timestamp.utcoffset() is None:
+            continue
+        url = trusted_asset_url("qmk", release, SOURCES["qmk"].asset_name(tag, key))
+        if url is not None:
+            candidates.append((timestamp, tag, url))
+
+    current = next((candidate for candidate in candidates if candidate[1] == current_tag), None)
+    if current is None:
+        return None  # The API window cannot prove any candidate is newer.
+    latest = max(candidates, key=lambda candidate: candidate[0])
+    return latest[1:] if latest[0] > current[0] else None
+
+
 def render_readme(readme: str, replacements: dict[str, str]) -> str:
     def replace(match: re.Match[str]) -> str:
         reference = match.group("id")
@@ -301,23 +341,33 @@ def update_archive(write: bool) -> int:
     except OSError as error:
         raise ArchiveError(f"cannot read {README_PATH.name}: {error}") from error
 
-    _references, current_tags = validate_readme(readme, managed, static)
+    references, current_tags = validate_readme(readme, managed, static)
     replacements: dict[str, str] = {}
     selected_tags: dict[str, str] = {}
 
     for source, mapping in managed.items():
-        selected_tag, resolved = select_complete_release(source, mapping, fetch_releases(source))
+        releases = fetch_releases(source)
+        selected_tag, resolved = select_complete_release(source, mapping, releases)
         current_version = version_tuple(source, current_tags[source])
         selected_version = version_tuple(source, selected_tag)
         if current_version is None or selected_version is None or selected_version < current_version:
             raise ArchiveError(f"refusing to downgrade {source} from {current_tags[source]} to {selected_tag}")
         selected_tags[source] = selected_tag
         replacements.update(resolved)
+        if source == "qmk":
+            current_tag = current_tags[MACROPAD_V2_REF]
+            selection = select_macropad_v2(current_tag, mapping[MACROPAD_V2_REF], releases)
+            selected_tags[MACROPAD_V2_REF], replacements[MACROPAD_V2_REF] = (
+                selection or (current_tag, references[MACROPAD_V2_REF])
+            )
 
     updated = render_readme(readme, replacements)
     validate_readme(updated, managed, static)
 
-    summary = ", ".join(f"{source} {current_tags[source]} -> {selected_tags[source]}" for source in SOURCES)
+    summary = ", ".join(
+        f"{source} {current_tags[source]} -> {selected_tags[source]}"
+        for source in (*SOURCES, MACROPAD_V2_REF)
+    )
     if updated == readme:
         print(f"Firmware archive is current: {summary}")
         return 0
