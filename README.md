@@ -32,7 +32,7 @@ Firmware is now available in the Ergohaven documentation:
 [q08]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_planeta_v1.uf2
 [q09]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_planeta_v2.uf2
 [q10]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_macropad_v1.uf2
-[q11]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_macropad_v2.uf2
+[q11]: https://github.com/ergohaven/vial-qmk/releases/download/1.1/1.1_macropad_v2.uf2
 [q12]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_remnant_v1.uf2
 [q13]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_velvet_v1.uf2
 [q14]: https://github.com/ergohaven/vial-qmk/releases/download/4.2.0/4.2.0_velvet_v2.uf2
